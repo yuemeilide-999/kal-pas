@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<!--
+CAPACITOR + SQLITE + FILESYSTEM INSTRUCTIONS
+(Paste this block inside <head> of Kal-hp.html)
+
+1) Di folder project Anda (terminal):
+   npm install @capacitor/core @capacitor/cli
+   npm install @capacitor-community/sqlite
+   npm install @capacitor/filesystem
+
+2) Tambah platform & sinkronisasi:
+   npx cap add android    # (jika perlu)
+   npx cap add ios        # (opsional)
+   npx cap sync
+
+3) Buka native project di Android Studio/Xcode:
+   npx cap open android
+   npx cap open ios
+
+4) Android permissions:
+   - Untuk menulis ke Download/External, Anda mungkin perlu menambahkan permission di AndroidManifest (teknis: WRITE_EXTERNAL_STORAGE / MANAGE_EXTERNAL_STORAGE pada Android versi tertentu).
+   - Alternatif: gunakan FileSystem plugin dan simpan ke directory app-specific (Documents) untuk mengurangi requirement.
+
+5) Testing:
+   - Jika belum native build: kode akan fallback ke localStorage (bisa di-test di browser).
+   - Setelah native build & cap sync, plugin SQLite & Filesystem akan tersedia di WebView.
+
+-->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalkulator & Laporan TBS/Brondolan</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; margin: 0; background-color: #f0f4f8; color: #1f2937; transition: background-color 0.3s, color 0.3s; }
+        body.dark-mode { background-color: #1f2937; color: #e5e7eb; }
+        .bg-gradient { background-image: linear-gradient(135deg, #4CAF50, #8BC34A); }
+        .bg-gradient.dark-mode { background-image: linear-gradient(135deg, #1f2937, #4b5563); }
+        header { padding: 1.5rem; text-align: center; font-weight: 700; color: white; position: relative; }
+        .container { max-width: 900px; margin: auto; padding: 1.5rem; }
+        .card { background-color: white; border-radius: 1rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); padding: 1.5rem; margin-bottom: 1.5rem; }
+        .dark-mode .card { background-color: #374151; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
+        .nav-container { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 1.5rem; }
+        .nav-link { display: flex; flex-direction: column; align-items: center; text-decoration: none; color: #6b7280; padding: 0.75rem; transition: color 0.2s, transform 0.2s; font-size: 0.875rem; text-align: center; margin: 0 0.5rem; }
+        .nav-link.active { color: #10B981; font-weight: 600; }
+        .dark-mode .nav-link.active { color: #34D399; }
+        .nav-link:hover { color: #10B981; transform: translateY(-2px); }
+        .dark-mode .nav-link:hover { color: #34D399; }
+        .nav-icon { width: 1.5rem; height: 1.5rem; margin-bottom: 0.25rem; fill: currentColor; }
+        .hidden { display: none; }
+        h1, h2 { font-weight: 700; margin-top: 0; }
+        h2 { font-size: 1.5rem; margin-bottom: 1rem; }
+        label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+        input, button, select { width: 100%; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; box-sizing: border-box; margin-bottom: 1rem; background-color: #f9fafb; color: #1f2937; }
+        .dark-mode input, .dark-mode select { background-color: #4b5563; color: #e5e7eb; border-color: #6b7280; }
+        .btn-primary { background-color: #10B981; color: white; font-weight: 700; border: none; cursor: pointer; transition: background-color 0.2s, transform 0.2s; }
+        .btn-primary:hover { background-color: #059669; transform: translateY(-1px); }
+        .btn-secondary { background-color: #6b7280; color: white; border: none; }
+        .btn-danger { background-color: #EF4444; color: white; border: none; }
+        .btn-danger:hover { background-color: #DC2626; }
+        .btn-info { background-color: #3B82F6; color: white; border: none; }
+        .btn-info:hover { background-color: #2563EB; }
+        .btn-warning { background-color: #FBBF24; color: black; border: none; }
+        .btn-warning:hover { background-color: #F59E0B; }
+        .btn-action { background-color: transparent; border: none; cursor: pointer; padding: 0.5rem; transition: color 0.2s; }
+        .btn-action:hover { color: #10B981; }
+        .dark-mode .btn-action { color: #e5e7eb; }
+        .dark-mode .btn-action:hover { color: #34D399; }
+        .message-box { padding: 0.75rem; border-radius: 0.5rem; margin-bottom: 1rem; font-weight: 600; text-align: center; }
+        .success { background-color: #D1FAE5; color: #065F46; }
+        .error { background-color: #FEE2E2; color: #991B1B; }
+        .dark-mode .success { background-color: #065F46; color: #D1FAE5; }
+        .dark-mode .error { background-color: #991B1B; color: #FEE2E2; }
+        pre { background-color: #f9fafb; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word; font-family: 'Courier New', monospace; font-size: 0.875rem; border: 1px solid #d1d5db; }
+        .dark-mode pre { background-color: #4b5563; border-color: #6b7280; }
+        .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 0.5rem; border: 1px solid #e5e7eb; }
+        .dark-mode .table-container { border-color: #4b5563; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+        th, td { padding: 0.75rem; text-align: left; border: 1px solid #e5e7eb; }
+        .dark-mode th, .dark-mode td { border-color: #4b5563; }
+        thead { background-color: #f9fafb; }
+        .dark-mode thead { background-color: #4b5563; }
+        th { font-weight: 700; }
+        .button-group { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+        .laporan-item { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid #e5e7eb; transition: background-color 0.2s; }
+        .dark-mode .laporan-item { border-color: #4b5563; }
+        .laporan-item:hover { background-color: #f3f4f6; }
+        .dark-mode .laporan-item:hover { background-color: #4b5563; }
+        .laporan-item:last-child { border-bottom: none; }
+        .laporan-item span { flex: 1; margin-right: 1rem; }
+
+        /* Modal */
+        .modal { position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; }
+        .modal-content { background-color: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 8px 16px rgba(0,0,0,0.2); max-width: 90%; max-height: 90vh; overflow-y: auto; }
+        .dark-mode .modal-content { background-color: #374151; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #d1d5db; padding-bottom: 1rem; margin-bottom: 1rem; }
+        .dark-mode .modal-header { border-color: #6b7280; }
+        .modal-header h3 { margin: 0; }
+        .close-button { color: #aaa; font-size: 1.5rem; font-weight: bold; cursor: pointer; transition: color 0.2s; }
+        .close-button:hover { color: black; }
+        .dark-mode .close-button:hover { color: white; }
+        .modal-footer { margin-top: 1rem; text-align: right; }
+
+        /* Dark Mode Toggle */
+        .dark-mode-toggle { position: absolute; top: 1.5rem; right: 1.5rem; background: none; border: none; cursor: pointer; color: white; font-size: 1.5rem; }
+        .dark-mode-toggle:hover { transform: scale(1.1); }
+        .dark-mode-toggle svg { fill: currentColor; }
+
+        /* Print/PDF Styles */
+        @media print {
+            body { background: #fff !important; color: #000 !important; }
+            .card, header, .nav-container, .button-group, .hidden, #notification, #chart-container, .dark-mode-toggle, #importExport, .modal { display: none !important; }
+            .print-area { display: block !important; visibility: visible !important; width: 100%; position: absolute; top: 0; left: 0; padding: 15px; }
+            .print-area table { width: 100%; font-size: 10pt; }
+            .print-area th, .print-area td { border: 1px solid #000 !important; padding: 6px; }
+        }
+    </style>
+</head>
+<body>
+  <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
+    <header class="bg-gradient">
+        <button id="darkModeToggle" class="dark-mode-toggle">
+            <svg id="sun-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon">
+                <path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.106a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.06l1.59-1.591zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5h2.25a.75.75 0 01.75.75zM12 18.75a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0v-2.25a.75.75 0 01.75-.75zM4.243 18.394a.75.75 0 001.06-1.06l-1.59-1.59a.75.75 0 10-1.06 1.06l1.59 1.59zM3 12a.75.75 0 01.75-.75h2.25a.75.75 0 010 1.5H3a.75.75 0 01-.75-.75zM6.106 18.894a.75.75 0 001.06-1.06l-1.59-1.59a.75.75 0 10-1.06 1.06l1.59 1.59z" />
+            </svg>
+            <svg id="moon-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon hidden">
+                <path d="M9.598 2.05a.75.75 0 01.594.309l1.539 2.515c1.076.626 2.035 1.486 2.822 2.515.892 1.144 1.523 2.457 1.879 3.864a.75.75 0 01-.753.88l-1.462-.397a.75.75 0 00-.73.432 12.446 12.446 0 01-1.372 2.859c-.838 1.139-1.877 2.073-3.033 2.766a12.551 12.551 0 01-2.903 1.096c-1.157.25-2.348.374-3.538.374-.852 0-1.69-.064-2.505-.193a.75.75 0 01-.628-.654l-.071-.979a.75.75 0 01.765-.778 12.87 12.87 0 001.294.072 11.238 11.238 0 001.994-.188 10.375 10.375 0 002.583-.799c.928-.415 1.77-1.026 2.476-1.792a11.2 11.2 0 001.93-2.614c.725-1.12.957-2.355.836-3.582a13.921 13.921 0 00-.635-3.847l-1.085-.923a.75.75 0 01-.225-1.043l.812-1.293z" />
+            </svg>
+        </button>
+        <h1>Perkuah Ate Simbelin</h1>
+        <p>Aplikasi Kalkulator & Laporan TBS/Brondolan</p>
+    </header>
+
+    <div class="nav-container card">
+        <a onclick="showPage('kalTBS')" id="menu-kalTBS" class="nav-link active">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon"><path d="M7.5 7.5a3 3 0 109 0 3 3 0 00-9 0z" /><path fill-rule="evenodd" d="M3 16.5h18v-4.75a.75.75 0 00-.75-.75H14.25a5.25 5.25 0 00-10.5 0H3a.75.75 0 00-.75.75V19.5a.75.75 0 00.75.75h7.5a.75.75 0 000-1.5H4.5v-2.25H3v-2.25zm13.5-4.75a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" clip-rule="evenodd" /></svg>
+            <span>Kal-TBS</span>
+        </a>
+        <a onclick="showPage('kalBrondol')" id="menu-kalBrondol" class="nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-2.625.75a.75.75 0 00-1.259.467l-1.75 6.75a.75.75 0 00-.113.342c-.052.176-.08.362-.08.552v.69c0 .19.028.376.08.552.016.056.035.112.057.167.03.07.067.135.109.196l1.75 6.75a.75.75 0 001.259.467 1.75 1.75 0 00.867-1.189l-.742-2.855c-.156-.606-.441-1.18-.854-1.696-.389-.47-.852-.862-1.371-1.161-.26-.15-.544-.265-.84-.337a.75.75 0 00-.63-.075l-1.673.491a.75.75 0 01-.617-.376.75.75 0 01.385-.92l2.311-.678c.84-.247 1.58-.692 2.2-1.312.56-.56 1.002-1.218 1.3-1.95.27-.67.4-1.393.374-2.127a.75.75 0 01.765-.733zm6.67 4.966l.764.557a.75.75 0 001.12-.916l-1.7-2.316a.75.75 0 00-1.121.916l.765.558a4.5 4.5 0 00-3.328 6.784l.765.558a.75.75 0 001.121-.916l-1.7-2.316a.75.75 0 00-1.12-.916l.764-.557a.75.75 0 00.177-1.196 6.002 6.002 0 014.288-9.043.75.75 0 00-.177-1.196l-1.7-2.316a.75.75 0 00-1.121.916l.765.558c-1.52.996-2.587 2.65-2.868 4.455a.75.75 0 01-.765.733l-2.07-.607a.75.75 0 00-.617.376.75.75 0 00.385.92l2.311.678c.84.247 1.58.692 2.2 1.312.56.56 1.002 1.218 1.3 1.95.27.67.4 1.393.374 2.127a.75.75 0 01-.765.733l-2.07-.607a.75.75 0 00-.617.376.75.75 0 00.385.92l2.311.678c.84.247 1.58.692 2.2 1.312.56.56 1.002 1.218 1.3 1.95.27.67.4 1.393.374 2.127a.75.75 0 01-.765.733l-2.07-.607a.75.75 0 00-.617.376.75.75 0 00.385.92l2.311.678c.84.247 1.58.692 2.2 1.312.56.56 1.002 1.218 1.3 1.95.27.67.4 1.393.374 2.127a.75.75 0 01-.765.733l-2.07-.607a.75.75 0 00-.617.376.75.75 0 00.385.92l2.311.678z" clip-rule="evenodd" /></svg>
+            <span>Kal-Brondolan</span>
+        </a>
+        <a onclick="showPage('laporan')" id="menu-laporan" class="nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zM15.546 8.446a.75.75 0 10-1.092 1.018 4.755 4.755 0 013.371 3.296.75.75 0 001.428-.423 6.255 6.255 0 00-4.007-4.225zM12 9a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0112 9zm-2.25 4.25a.75.75 0 00-1.5 0v2a.75.75 0 001.5 0v-2zM-3 2.5a.75.75 0 00-1.5 0v.5a.75.75 0 001.5 0v-.5z" clip-rule="evenodd" /></svg>
+            <span>Laporan</span>
+        </a>
+        <a onclick="showPage('galeri')" id="menu-galeri" class="nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon"><path fill-rule="evenodd" d="M1.5 6a3 3 0 013-3h15a3 3 0 013 3v12a3 3 0 01-3 3H4.5a3 3 0 01-3-3V6zM3 16.038l2.94-2.94a.75.75 0 011.06 0l4.5 4.5a.75.75 0 010 1.06l-2.94 2.94a.75.75 0 01-1.06 0L3 17.098a.75.75 0 010-1.06zM6 14.5a.5.5 0 100-1 .5.5 0 000 1z" clip-rule="evenodd" /><path d="M12.522 4.478a.75.75 0 01.706-.525h4.794a.75.75 0 01.525.706v4.794a.75.75 0 01-.525.706.75.75 0 01-.706-.525h-3.957l-4.148 4.148a.75.75 0 01-1.06-1.06L12.015 5.253z" /></svg>
+            <span>Galeri</span>
+        </a>
+        <a onclick="showPage('harga')" id="menu-harga" class="nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="nav-icon"><path fill-rule="evenodd" d="M1.5 5.625c0-1.036.84-1.875 1.875-1.875h17.25c1.035 0 1.875.84 1.875 1.875v12.75c0 1.035-.84 1.875-1.875 1.875H3.375A1.875 1.875 0 011.5 18.375V5.625zM20.25 7.5a.75.75 0 01-.75.75H18a2.25 2.25 0 01-2.25-2.25V4.5a.75.75 0 011.5 0v.75c0 .621.504 1.125 1.125 1.125h.75a.75.75 0 01.75.75zM12 11.25a.75.75 0 00-.75.75v3c0 .414.336.75.75.75h3.75a.75.75 0 000-1.5H12a.75.75 0 01-.75-.75v-1.5a.75.75 0 01.75-.75h1.5a.75.75 0 000-1.5H12zM15.75 4.5a.75.75 0 00-1.5 0v.75c0 .621.504 1.125 1.125 1.125h.75a.75.75 0 00.75-.75V4.5zM12 4.5a.75.75 0 00-.75.75v2.25a.75.75 0 001.5 0V5.25A.75.75 0 0012 4.5z" clip-rule="evenodd" /></svg>
+            <span>Harga</span>
+        </a>
+    </div>
+
+    <div class="container">
+        <div id="notification" class="message-box hidden"></div>
+
+        <!-- Kalkulator TBS -->
+        <div id="kalTBS" class="page card">
+            <h2>Kalkulator Timbangan TBS</h2>
+            <p><b>Harga Saat Ini:</b> Rp <span id="hargaInfoTBS"></span> /Kg</p>
+            <label for="tbs_nama">Nama:</label>
+            <input type="text" id="tbs_nama" placeholder="Masukkan nama (wajib)">
+            <label for="tbs_timbang1">Timbang Bruto (Kg):</label>
+            <input type="number" id="tbs_timbang1" placeholder="Berat kotor (wajib)">
+            <label for="tbs_timbang2">Timbang Tara (Kg):</label>
+            <input type="number" id="tbs_timbang2" placeholder="Berat wadah (wajib)">
+            <label for="tbs_air">Potongan Air (%):</label>
+            <input type="number" id="tbs_air" placeholder="Cth: 2">
+            <label for="tbs_sampah">Potongan Sampah (%):</label>
+            <input type="number" id="tbs_sampah" placeholder="Cth: 4">
+            <button class="btn-primary" onclick="hitungTotal('TBS')">HITUNG</button>
+            <pre id="tbs_hasil" class="hidden"></pre>
+            <button id="tbs_btnSimpan" class="btn-primary hidden" onclick="simpanLaporan('TBS')">Simpan ke Laporan</button>
+        </div>
+
+        <!-- Kalkulator Brondolan -->
+        <div id="kalBrondol" class="page card hidden">
+            <h2>Kalkulator Timbangan Brondolan</h2>
+            <p><b>Harga Saat Ini:</b> Rp <span id="hargaInfoBr"></span> /Kg</p>
+            <label for="br_timbang1">Timbang Bruto (Kg):</label>
+            <input type="number" id="br_timbang1" placeholder="Berat kotor (wajib)">
+            <label for="br_air">Potongan Air (%):</label>
+            <input type="number" id="br_air" placeholder="Cth: 2">
+            <label for="br_sampah">Potongan Sampah (%):</label>
+            <input type="number" id="br_sampah" placeholder="Cth: 4">
+            <button class="btn-primary" onclick="hitungTotal('Brondolan')">HITUNG</button>
+            <pre id="br_hasil" class="hidden"></pre>
+            <button id="br_btnSimpan" class="btn-primary hidden" onclick="simpanLaporan('Brondolan')">Simpan ke Laporan</button>
+        </div>
+
+        <!-- Laporan -->
+        <div id="laporan" class="page card hidden">
+            <h2>Laporan Harian</h2>
+            <p>Periode: <span id="periode"></span></p>
+            <select id="report-type-select">
+                <option value="TBS">Laporan TBS</option>
+                <option value="Brondolan">Laporan Brondolan</option>
+            </select>
+            <div id="tabelLaporanContainer" class="table-container">
+                <table id="tabelLaporan">
+                    <thead><tr><th>NO</th><th>TANGGAL</th><th>NAMA</th><th>BERAT BERSIH</th><th>PEMBAYARAN</th></tr></thead><tbody></tbody>
+                </table>
+            </div>
+            <div class="button-group">
+                <button class="btn-info" onclick="exportToPDF()">Ekspor ke PDF</button>
+                <button class="btn-info" onclick="printReport()">Cetak Laporan</button>
+                <button class="btn-danger" onclick="clearDailyReports()">Bersihkan Laporan Harian</button>
+            </div>
+        </div>
+
+        <!-- Galeri -->
+        <div id="galeri" class="page card hidden">
+            <h2>Galeri Laporan (Permanen)</h2>
+            <p>Laporan yang sudah diekspor tersimpan di sini. Anda dapat mencetak ulang atau mengelola data.</p>
+            <div id="galleryContent" class="table-container">
+                <table id="galleryTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 45%;">Judul</th>
+                            <th style="width: 30%;">Tanggal</th>
+                            <th style="width: 25%;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="importExport" class="button-group">
+                <button class="btn-info" onclick="exportDataToJson()">Ekspor Data JSON</button>
+                <input type="file" id="importFile" accept=".json" style="display: none;">
+                <button class="btn-info" onclick="triggerImport()">Impor Data JSON</button>
+            </div>
+        </div>
+
+        <!-- Pengaturan Harga -->
+        <div id="harga" class="page card hidden">
+            <h2>Pengaturan Harga</h2>
+            <label for="hargaTBS">Harga TBS (Rp/Kg):</label><input type="number" id="hargaTBS">
+            <label for="potonganTBS">Potongan Sampah TBS (%):</label><input type="number" id="potonganTBS">
+            <label for="hargaBr">Harga Brondolan (Rp/Kg):</label><input type="number" id="hargaBr">
+            <label for="potonganBr">Potongan Sampah Brondolan (%):</label><input type="number" id="potonganBr">
+            <button class="btn-primary" onclick="simpanHarga()">Simpan Pengaturan</button>
+        </div>
+    </div>
+
+    <!-- Modal untuk Edit Laporan -->
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit Laporan</h3>
+                <span class="close-button" onclick="closeModal('editModal')">×</span>
+            </div>
+            <div id="edit-table-container"></div>
+            <div class="modal-footer">
+                <button class="btn-primary" onclick="saveChanges()">Simpan Perubahan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal untuk Konfirmasi -->
+    <div id="confirmModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Konfirmasi</h3>
+                <span class="close-button" onclick="closeModal('confirmModal')">×</span>
+            </div>
+            <p id="confirmMessage"></p>
+            <div class="button-group" style="justify-content: flex-end;">
+                <button class="btn-secondary" id="confirmNo">Tidak</button>
+                <button class="btn-danger" id="confirmYes">Ya</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print Area -->
+    <div class="print-area hidden">
+        <h1 style="text-align:center;">Perkuah Ate Simbelin</h1>
+        <h2 style="text-align:center;">Laporan <span id="printTitle"></span></h2>
+        <p style="text-align:center;">Periode: <span id="printDate"></span></p>
+        <div id="printTableContainer"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script>
+        // --- Global State ---
+        let laporanData = [];
+        let galeriLaporan = [];
+        let settings = {};
+        const NOTIFICATION_DURATION = 3000;
+        let lastHasil = null;
+
+        // --- Inisialisasi Aplikasi ---
+        document.addEventListener('DOMContentLoaded', async () => {
+  // 1. Inisialisasi SQLite (atau fallback ke localStorage)
+  await initSQLiteIfAvailable();
+
+  // 2. Load settings
+  settings = await loadSettingsFromStorage();
+  document.getElementById('hargaTBS').value = settings.hargaTBS || 1600;
+  document.getElementById('potonganTBS').value = settings.potonganTBS || 4;
+  document.getElementById('hargaBr').value = settings.hargaBr || 1600;
+  document.getElementById('potonganBr').value = settings.potonganBr || 4;
+  updateInfoHarga && updateInfoHarga();
+
+  // 3. Load laporan & galeri
+  laporanData = await loadReportsFromStorage();
+  galeriLaporan = await loadGalleryFromStorage();
+
+  // 4. Render UI awal
+  renderLaporan && renderLaporan();
+  renderGaleriLaporan && renderGaleriLaporan();
+});
+
+        function loadReports() {
+            try {
+                const savedData = localStorage.getItem("laporanData");
+                laporanData = savedData ? JSON.parse(savedData) : [];
+            } catch (e) {
+                console.error("Gagal memuat laporan dari localStorage:", e);
+                localStorage.removeItem("laporanData");
+                laporanData = [];
+            }
+            renderLaporan();
+        }
+
+        function loadGallery() {
+            try {
+                const savedData = localStorage.getItem("galeriLaporan");
+                galeriLaporan = savedData ? JSON.parse(savedData) : [];
+            } catch (e) {
+                console.error("Gagal memuat galeri dari localStorage:", e);
+                localStorage.removeItem("galeriLaporan");
+                galeriLaporan = [];
+            }
+            renderGaleriLaporan();
+        }
+
+        function loadSettings() {
+            try {
+                const savedData = localStorage.getItem("appSettings");
+                settings = savedData ? JSON.parse(savedData) : {
+                    hargaTBS: 1600,
+                    potonganTBS: 4,
+                    hargaBr: 1600,
+                    potonganBr: 4
+                };
+            } catch (e) {
+                console.error("Gagal memuat pengaturan dari localStorage:", e);
+                localStorage.removeItem("appSettings");
+                settings = {};
+            }
+            document.getElementById('hargaTBS').value = settings.hargaTBS || 1600;
+            document.getElementById('potonganTBS').value = settings.potonganTBS || 4;
+            document.getElementById('hargaBr').value = settings.hargaBr || 1600;
+            document.getElementById('potonganBr').value = settings.potonganBr || 4;
+            updateInfoHarga();
+        }
+
+        // --- UI & Navigasi ---
+        function showPage(id) {
+            document.querySelectorAll('.page').forEach(p => p.classList.add("hidden"));
+            document.getElementById(id).classList.remove("hidden");
+            document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
+            document.getElementById(`menu-${id}`).classList.add('active');
+            updateInfoHarga();
+        }
+
+        function showNotification(message, type) {
+            const el = document.getElementById("notification");
+            el.textContent = message;
+            el.className = `message-box ${type}`;
+            el.classList.remove("hidden");
+            setTimeout(() => { el.classList.add("hidden"); }, NOTIFICATION_DURATION);
+        }
+
+        function updateInfoHarga() {
+            document.getElementById("hargaInfoTBS").textContent = parseFloat(document.getElementById("hargaTBS").value || 0).toLocaleString("id-ID");
+            document.getElementById("hargaInfoBr").textContent = parseFloat(document.getElementById("hargaBr").value || 0).toLocaleString("id-ID");
+        }
+
+        function updateReportDate() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const tanggalHariIni = new Date().toLocaleDateString("id-ID", options);
+            document.getElementById("periode").textContent = tanggalHariIni;
+        }
+
+        // --- Fungsionalitas Kalkulator ---
+        function hitungTotal(jenis) {
+            let timbang1, air, sampah, nama = "", timbang2 = 0;
+            const tbsNameInput = document.getElementById("tbs_nama");
+            const tbsTimbang1Input = document.getElementById("tbs_timbang1");
+            const tbsTimbang2Input = document.getElementById("tbs_timbang2");
+            const brTimbang1Input = document.getElementById("br_timbang1");
+
+            // Validasi input
+            if (jenis === "TBS") {
+                if (!tbsTimbang1Input.value || !tbsTimbang2Input.value || !tbsNameInput.value) {
+                    showNotification("Silakan isi semua field wajib (Bruto, Tara, Nama).", "error");
+                    return;
+                }
+                nama = tbsNameInput.value.trim();
+                timbang1 = parseFloat(tbsTimbang1Input.value);
+                timbang2 = parseFloat(tbsTimbang2Input.value);
+                air = parseFloat(document.getElementById("tbs_air").value) || 0;
+                sampah = parseFloat(document.getElementById("tbs_sampah").value) || settings.potonganTBS || 4;
+            } else { // Brondolan
+                if (!brTimbang1Input.value) {
+                    showNotification("Silakan isi Timbang Bruto.", "error");
+                    return;
+                }
+                timbang1 = parseFloat(brTimbang1Input.value);
+                air = parseFloat(document.getElementById("br_air").value) || 0;
+                sampah = parseFloat(document.getElementById("br_sampah").value) || settings.potonganBr || 4;
+            }
+            if (isNaN(timbang1) || isNaN(timbang2) || isNaN(air) || isNaN(sampah)) {
+                showNotification("Input harus berupa angka yang valid.", "error");
+                return;
+            }
+
+            const jumlahKotor = timbang1 - timbang2;
+            const potonganAir = jumlahKotor * (air / 100);
+            const potonganSampah = jumlahKotor * (sampah / 100);
+            const jumlahBersih = jumlahKotor - potonganAir - potonganSampah;
+            const harga = jenis === "TBS" ? (settings.hargaTBS || 1600) : (settings.hargaBr || 1600);
+            const pembayaran = jumlahBersih * harga;
+
+            const fmt = n => n.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            const fmtDetail = n => n.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            const hasilTeks = `=========================================\n     HASIL PERHITUNGAN TIMBANGAN\n=========================================\nJenis Buah           : ${jenis}\n${jenis === "TBS" ? "Nama                 : " + nama + "\n" : ""}Timbang Bruto        : ${fmt(timbang1)} Kg\n${jenis === "TBS" ? "Timbang Tara         : " + fmt(timbang2) + " Kg\n" : ""}-----------------------------------------\nJumlah Kotor         : ${fmt(jumlahKotor)} Kg\nPotongan Air (${air}%)    : ${fmtDetail(potonganAir)} Kg\nPotongan Sampah (${sampah}%) : ${fmtDetail(potonganSampah)} Kg\n=========================================\nJumlah Bersih        : ${fmtDetail(jumlahBersih)} Kg\nHarga/kg             : Rp ${fmt(harga)}\nPembayaran           : Rp ${fmtDetail(pembayaran)}\n=========================================`;
+
+            const hasilEl = document.getElementById(jenis === "TBS" ? "tbs_hasil" : "br_hasil");
+            hasilEl.textContent = hasilTeks;
+            hasilEl.classList.remove("hidden");
+            document.getElementById(jenis === "TBS" ? "tbs_btnSimpan" : "br_btnSimpan").classList.remove("hidden");
+            
+            lastHasil = { id: Date.now(), tanggal: new Date().toISOString().slice(0, 10), jenis, nama, beratBersih: jumlahBersih, pembayaran };
+            showNotification("Perhitungan berhasil!", "success");
+        }
+
+        // --- Fungsionalitas Laporan & Galeri (localStorage) ---
+        function simpanLaporan(jenis) {
+            if (!lastHasil) {
+                showNotification("Tidak ada data untuk disimpan.", "error");
+                return;
+            }
+            try {
+                laporanData.push(lastHasil);
+                localStorage.setItem("laporanData", JSON.stringify(laporanData));
+                showNotification("Data berhasil disimpan!", "success");
+                renderLaporan();
+                resetForm(jenis);
+                lastHasil = null;
+            } catch (e) {
+                console.error("Gagal menyimpan laporan:", e);
+                showNotification("Gagal menyimpan data ke localStorage.", "error");
+            }
+        }
+
+        function renderLaporan() {
+            const reportType = document.getElementById("report-type-select").value;
+            const tbody = document.querySelector("#tabelLaporan tbody");
+            tbody.innerHTML = "";
+            let totalBersih = 0, totalPembayaran = 0;
+            let no = 1;
+            const filteredData = laporanData.filter(row => row.jenis === reportType);
+
+            if (reportType === 'TBS') {
+                document.querySelector("#tabelLaporan thead tr").innerHTML = '<th>NO</th><th>TANGGAL</th><th>NAMA</th><th>BERAT BERSIH</th><th>PEMBAYARAN</th>';
+            } else {
+                document.querySelector("#tabelLaporan thead tr").innerHTML = '<th>NO</th><th>TANGGAL</th><th>BERAT BERSIH</th><th>PEMBAYARAN</th>';
+            }
+
+            filteredData.forEach(row => {
+                totalBersih += row.beratBersih;
+                totalPembayaran += row.pembayaran;
+                const tanggal = new Date(row.tanggal).toLocaleDateString("id-ID");
+                const beratBersih = row.beratBersih.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const pembayaran = row.pembayaran.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                let rowHtml;
+                if (reportType === 'TBS') {
+                    rowHtml = `<tr><td>${no++}</td><td>${tanggal}</td><td>${row.nama || '-'}</td><td>${beratBersih} Kg</td><td>Rp ${pembayaran}</td></tr>`;
+                } else {
+                    rowHtml = `<tr><td>${no++}</td><td>${tanggal}</td><td>${beratBersih} Kg</td><td>Rp ${pembayaran}</td></tr>`;
+                }
+                tbody.innerHTML += rowHtml;
+            });
+
+            if (filteredData.length > 0) {
+                const totalRowHtml = reportType === 'TBS'
+                    ? `<tr><td colspan="3"><b>TOTAL</b></td><td><b>${totalBersih.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kg</b></td><td><b>Rp ${totalPembayaran.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></td></tr>`
+                    : `<tr><td colspan="2"><b>TOTAL</b></td><td><b>${totalBersih.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kg</b></td><td><b>Rp ${totalPembayaran.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></td></tr>`;
+                tbody.innerHTML += totalRowHtml;
+            }
+        }
+        
+        function clearDailyReports() {
+            const reportType = document.getElementById("report-type-select").value;
+            showConfirm(`Apakah Anda yakin ingin menghapus semua laporan harian ${reportType}?`, () => {
+                laporanData = laporanData.filter(item => item.jenis !== reportType);
+                localStorage.setItem("laporanData", JSON.stringify(laporanData));
+                renderLaporan();
+                showNotification(`Laporan ${reportType} berhasil dibersihkan!`, "success");
+            });
+        }
+
+        function renderGaleriLaporan() {
+            const tbody = document.querySelector("#galleryTable tbody");
+            tbody.innerHTML = "";
+            if (galeriLaporan.length === 0) {
+                tbody.innerHTML = "<tr><td colspan='3' style='text-align: center;'>Belum ada laporan yang disimpan.</td></tr>";
+                return;
+            }
+            galeriLaporan.forEach(laporan => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${laporan.judul}</td>
+                    <td>${laporan.periode}</td>
+                    <td>
+                        <div style="display: flex; gap: 0.5rem; justify-content: flex-start; align-items: center;">
+                            <button class="btn-action" onclick="editLaporanGaleri(${laporan.id})">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 1.25rem; height: 1.25rem;">
+                                    <path d="M21.731 2.269a2.625 2.625 0 00-3.712 0l-1.187 1.188a.75.75 0 101.06 1.06l1.187-1.188a1.125 1.125 0 011.59 0l3.086 3.086a1.125 1.125 0 010 1.59l-1.188 1.187a.75.75 0 001.06 1.06l1.188-1.187a2.625 2.625 0 000-3.712zM19.513 8.158l-1.39-1.39a.75.75 0 00-1.06 0L8.038 18.271l-1.39-1.39a.75.75 0 00-1.06 0l-5.657 5.657a.75.75 0 001.06 1.06l5.657-5.657a.75.75 0 000-1.06l-1.39-1.39a.75.75 0 00-1.06 0L2.269 19.513l1.188-1.187a.75.75 0 001.06 1.06l1.187-1.188a1.125 1.125 0 011.59 0l3.086 3.086a1.125 1.125 0 010 1.59l-1.188 1.187a.75.75 0 001.06 1.06l1.188-1.187a2.625 2.625 0 000-3.712zM15.513 1.158a2.625 2.625 0 00-3.712 0l-1.187 1.188a.75.75 0 001.06 1.06l1.187-1.188a1.125 1.125 0 011.59 0l3.086 3.086a1.125 1.125 0 010 1.59l-1.188 1.187a.75.75 0 001.06 1.06l1.188-1.187a2.625 2.625 0 000-3.712zM1.158 15.513a2.625 2.625 0 000-3.712l-1.188-1.187a.75.75 0 00-1.06 1.06l1.188 1.187a1.125 1.125 0 010 1.59l-3.086-3.086a1.125 1.125 0 010-1.59l1.187-1.188a.75.75 0 00-1.06-1.06L2.269 1.158a2.625 2.625 0 00-3.712 0l-1.188-1.187a.75.75 0 00-1.06 1.06l1.187 1.188a1.125 1.125 0 010 1.59l-3.086-3.086a1.125 1.125 0 010-1.59l1.188-1.187a.75.75 0 00-1.06-1.06L2.269 1.158a2.625 2.625 0 00-3.712 0l-1.188-1.187a.75.75 0 00-1.06 1.06l1.187 1.188a1.125 1.125 0 010 1.59l-3.086-3.086a1.125 1.125 0 010-1.59l1.188-1.187a.75.75 0 00-1.06-1.06z" />
+                                    <path d="M12.928 20.443a.75.75 0 01.129-.19l4.479-4.479a.75.75 0 011.06 1.06l-4.479 4.479a.75.75 0 01-1.189-.87zM4.148 4.148a.75.75 0 011.06-1.06l4.479 4.479a.75.75 0 01-1.06 1.06l-4.479-4.479z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
+                            <button class="btn-action" onclick="printFromGallery(${laporan.id})">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 1.25rem; height: 1.25rem;">
+                                    <path d="M6 3v2h12V3h2v2h1v14h-1v2h-2v-2H5v2H3v-2H2V7h1V3h3zm0 2H4V7h2V5zm0 14v-2h2v2H6zm0-4v-2h12v2H6zm0-4V9h12v2H6z" />
+                                </svg>
+                            </button>
+                            <button class="btn-action" onclick="deleteFromGallery(${laporan.id})">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 1.25rem; height: 1.25rem;">
+                                    <path fill-rule="evenodd" d="M16.5 4.478v.227a48.846 48.846 0 00-1.126-.062c-.672-.05-1.343-.097-2.016-.144-2.484-.153-4.996-.282-7.5-.282-1.42 0-2.839.052-4.258.155L3.75 4.5v.227c0 1.248-.158 2.479-.472 3.689L2.25 12h19.5l-1.028-3.611c-.314-1.21-.472-2.441-.472-3.689zM20.25 12V6.75a.75.75 0 00-.75-.75h-2.25a.75.75 0 00-.75.75V12h3.75zM3.75 12V6.75a.75.75 0 00-.75-.75H.75a.75.75 0 00-.75.75V12h3.75zM12 15a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function deleteFromGallery(id) {
+            showConfirm("Apakah Anda yakin ingin menghapus laporan ini secara permanen?", () => {
+                galeriLaporan = galeriLaporan.filter(l => l.id !== id);
+                localStorage.setItem("galeriLaporan", JSON.stringify(galeriLaporan));
+                renderGaleriLaporan();
+                showNotification("Laporan berhasil dihapus!", "success");
+            });
+        }
+
+        function saveToGallery(jenis) {
+            const dataToSave = laporanData.filter(item => item.jenis === jenis);
+            if (dataToSave.length === 0) {
+                showNotification(`Tidak ada data ${jenis} untuk disimpan ke galeri.`, "error");
+                return;
+            }
+            const judul = `Laporan ${jenis} Harian`;
+            const periode = new Date().toLocaleDateString("id-ID", { dateStyle: 'long' });
+            galeriLaporan.push({ id: Date.now(), jenis, judul, periode, data: dataToSave });
+            localStorage.setItem("galeriLaporan", JSON.stringify(galeriLaporan));
+            renderGaleriLaporan();
+            showNotification(`Laporan ${jenis} berhasil disimpan permanen di galeri!`, "success");
+        }
+
+        // --- Modal Edit & Save Gallery ---
+        let currentEditingId = null;
+
+        function editLaporanGaleri(id) {
+            const laporan = galeriLaporan.find(l => l.id === id);
+            if (!laporan) return;
+            currentEditingId = id;
+            const container = document.getElementById('edit-table-container');
+            const parsedData = laporan.data;
+            
+            let tableHTML = `<div class="table-container"><table id="edit-table"><thead><tr><th>No</th><th>Tanggal</th>`;
+            tableHTML += laporan.jenis === 'TBS' ? '<th>Nama</th>' : '';
+            tableHTML += '<th>Berat Bersih (Kg)</th><th>Pembayaran (Rp)</th></tr></thead><tbody>';
+            
+            parsedData.forEach((row, index) => {
+                tableHTML += `<tr data-index="${index}"><td>${index+1}</td><td>${new Date(row.tanggal).toLocaleDateString("id-ID")}</td>`;
+                if (laporan.jenis === 'TBS') {
+                    tableHTML += `<td><input type="text" value="${row.nama || ''}" data-field="nama"></td>`;
+                }
+                tableHTML += `<td><input type="number" value="${row.beratBersih}" data-field="beratBersih"></td><td><input type="number" value="${row.pembayaran}" data-field="pembayaran"></td></tr>`;
+            });
+            
+            tableHTML += '</tbody></table></div>';
+            container.innerHTML = tableHTML;
+            document.getElementById('editModal').style.display = 'flex';
+        }
+
+        function saveChanges() {
+            if (!currentEditingId) return;
+            const laporanIndex = galeriLaporan.findIndex(l => l.id === currentEditingId);
+            if (laporanIndex === -1) {
+                showNotification("Data laporan tidak ditemukan.", "error");
+                return;
+            }
+            const tableRows = document.querySelectorAll('#edit-table tbody tr');
+            let newData = [];
+            const isTBS = galeriLaporan[laporanIndex].jenis === 'TBS';
+
+            tableRows.forEach(tr => {
+                const index = parseInt(tr.dataset.index, 10);
+                const originalData = galeriLaporan[laporanIndex].data[index];
+                let updatedEntry = {...originalData};
+                if (isTBS) updatedEntry.nama = tr.querySelector('[data-field="nama"]').value;
+                updatedEntry.beratBersih = parseFloat(tr.querySelector('[data-field="beratBersih"]').value) || 0;
+                updatedEntry.pembayaran = parseFloat(tr.querySelector('[data-field="pembayaran"]').value) || 0;
+                newData.push(updatedEntry);
+            });
+            
+            galeriLaporan[laporanIndex].data = newData;
+            localStorage.setItem("galeriLaporan", JSON.stringify(galeriLaporan));
+            renderGaleriLaporan();
+            closeModal('editModal');
+            showNotification("Perubahan berhasil disimpan!", "success");
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+            if (id === 'editModal') {
+                currentEditingId = null;
+            }
+        }
+        
+        function showConfirm(message, onConfirmCallback, onCancelCallback) {
+            const modal = document.getElementById('confirmModal');
+            document.getElementById('confirmMessage').textContent = message;
+            
+            const yesBtn = document.getElementById('confirmYes');
+            const noBtn = document.getElementById('confirmNo');
+
+            yesBtn.onclick = () => {
+                onConfirmCallback();
+                closeModal('confirmModal');
+            };
+
+            noBtn.onclick = () => {
+                if (onCancelCallback) {
+                    onCancelCallback();
+                }
+                closeModal('confirmModal');
+            };
+            
+            modal.style.display = 'flex';
+        }
+
+        // --- PDF & Print ---
+        async function exportToPDF() {
+            const reportType = document.getElementById("report-type-select").value;
+            const filteredData = laporanData.filter(item => item.jenis === reportType);
+            if (filteredData.length === 0) {
+                showNotification(`Tidak ada data ${reportType} untuk diunduh.`, "error");
+                return;
+            }
+            
+            const printArea = document.querySelector('.print-area');
+            const printTableContainer = document.getElementById('printTableContainer');
+            
+            document.getElementById('printTitle').textContent = `${reportType}`;
+            document.getElementById('printDate').textContent = new Date().toLocaleDateString("id-ID", { dateStyle: 'long' });
+
+            const tableHtml = createTableHtml(filteredData, reportType);
+            printTableContainer.innerHTML = `<div class="table-container">${tableHtml}</div>`;
+
+            try {
+                const pdfOptions = {
+                    margin: [15, 10, 15, 10], filename: `Laporan_${reportType}_${new Date().toISOString().slice(0, 10)}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, logging: false },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                };
+                await html2pdf().from(printArea).set(pdfOptions).save();
+                showNotification("Laporan berhasil diekspor ke PDF!", "success");
+                saveToGallery(reportType);
+            } catch (e) {
+                console.error("Gagal mengekspor PDF:", e);
+                showNotification("Gagal mengekspor laporan ke PDF.", "error");
+            } finally {
+                printTableContainer.innerHTML = '';
+            }
+        }
+
+        async function printReport() {
+            const reportType = document.getElementById("report-type-select").value;
+            const filteredData = laporanData.filter(item => item.jenis === reportType);
+            if (filteredData.length === 0) {
+                showNotification(`Tidak ada data ${reportType} untuk dicetak.`, "error");
+                return;
+            }
+            
+            const printArea = document.querySelector('.print-area');
+            const printTableContainer = document.getElementById('printTableContainer');
+            
+            document.getElementById('printTitle').textContent = `${reportType}`;
+            document.getElementById('printDate').textContent = new Date().toLocaleDateString("id-ID", { dateStyle: 'long' });
+
+            const tableHtml = createTableHtml(filteredData, reportType);
+            printTableContainer.innerHTML = `<div class="table-container">${tableHtml}</div>`;
+            
+            window.print();
+            printTableContainer.innerHTML = '';
+            saveToGallery(reportType);
+        }
+
+        function printFromGallery(id) {
+            const laporan = galeriLaporan.find(l => l.id === id);
+            if (!laporan) {
+                showNotification("Laporan tidak ditemukan.", "error");
+                return;
+            }
+            const parsedData = laporan.data;
+            
+            const printArea = document.querySelector('.print-area');
+            const printTableContainer = document.getElementById('printTableContainer');
+
+            document.getElementById('printTitle').textContent = `${laporan.jenis}`;
+            document.getElementById('printDate').textContent = new Date().toLocaleDateString("id-ID", { dateStyle: 'long' });
+
+            const tableHtml = createTableHtml(parsedData, laporan.jenis);
+            printTableContainer.innerHTML = `<div class="table-container">${tableHtml}</div>`;
+
+            window.print();
+            printTableContainer.innerHTML = '';
+        }
+
+        function createTableHtml(data, jenis) {
+            const formatAngka = n => typeof n === 'number' ? n.toLocaleString("id-ID", {minimumFractionDigits:2, maximumFractionDigits:2}) : n;
+            let tableRows = '', no = 1, totalBersih = 0, totalPembayaran = 0;
+            const tableHeader = jenis === 'TBS' 
+                ? '<th>NO</th><th>TANGGAL</th><th>NAMA</th><th>BERAT BERSIH</th><th>PEMBAYARAN</th>' 
+                : '<th>NO</th><th>TANGGAL</th><th>BERAT BERSIH</th><th>PEMBAYARAN</th>';
+
+            data.forEach(row => {
+                totalBersih += row.beratBersih;
+                totalPembayaran += row.pembayaran;
+                const tanggal = new Date(row.tanggal).toLocaleDateString("id-ID");
+                if (jenis === 'TBS') {
+                    tableRows += `<tr><td>${no++}</td><td>${tanggal}</td><td>${row.nama || "-"}</td><td>${formatAngka(row.beratBersih)} Kg</td><td>Rp ${formatAngka(row.pembayaran)}</td></tr>`;
+                } else {
+                    tableRows += `<tr><td>${no++}</td><td>${tanggal}</td><td>${formatAngka(row.beratBersih)} Kg</td><td>Rp ${formatAngka(row.pembayaran)}</td></tr>`;
+                }
+            });
+
+            const totalRowHtml = jenis === 'TBS'
+                ? `<tr><td colspan="3"><b>TOTAL</b></td><td><b>${formatAngka(totalBersih)} Kg</b></td><td><b>Rp ${formatAngka(totalPembayaran)}</b></td></tr>`
+                : `<tr><td colspan="2"><b>TOTAL</b></td><td><b>${formatAngka(totalBersih)} Kg</b></td><td><b>Rp ${formatAngka(totalPembayaran)}</b></td></tr>`;
+            tableRows += totalRowHtml;
+
+            return `<table><thead><tr>${tableHeader}</tr></thead><tbody>${tableRows}</tbody></table>`;
+        }
+
+        // --- Pengaturan ---
+        function simpanHarga() {
+            const hargaTBS = parseFloat(document.getElementById("hargaTBS").value);
+            const potonganTBS = parseFloat(document.getElementById("potonganTBS").value);
+            const hargaBr = parseFloat(document.getElementById("hargaBr").value);
+            const potonganBr = parseFloat(document.getElementById("potonganBr").value);
+            
+            if (isNaN(hargaTBS) || isNaN(potonganTBS) || isNaN(hargaBr) || isNaN(potonganBr)) {
+                showNotification("Semua nilai harus berupa angka.", "error");
+                return;
+            }
+
+            settings = { hargaTBS, potonganTBS, hargaBr, potonganBr };
+            localStorage.setItem("appSettings", JSON.stringify(settings));
+            loadSettings();
+            showNotification("Pengaturan harga berhasil diperbarui!", "success");
+        }
+
+        // --- Ekspor/Impor JSON ---
+        function exportDataToJson() {
+            const data = {
+                reports: laporanData,
+                gallery: galeriLaporan
+            };
+            const jsonData = JSON.stringify(data, null, 2);
+            const blob = new Blob([jsonData], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_tbs_brondolan_${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showNotification("Data berhasil diekspor ke JSON!", "success");
+        }
+        
+        function triggerImport() {
+            showConfirm("Impor data akan menimpa data yang sudah ada. Lanjutkan?", () => {
+                document.getElementById('importFile').click();
+            });
+        }
+
+        document.getElementById('importFile').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            try {
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    const content = e.target.result;
+                    const importedData = JSON.parse(content);
+                    if (!importedData.reports || !importedData.gallery) {
+                        showNotification("Format file tidak valid.", "error");
+                        return;
+                    }
+                    
+                    laporanData = importedData.reports;
+                    galeriLaporan = importedData.gallery;
+                    
+                    localStorage.setItem("laporanData", JSON.stringify(laporanData));
+                    localStorage.setItem("galeriLaporan", JSON.stringify(galeriLaporan));
+
+                    showNotification("Data berhasil diimpor!", "success");
+                    loadReports();
+                    loadGallery();
+                };
+                reader.readAsText(file);
+            } catch (e) {
+                console.error("Gagal mengimpor data:", e);
+                showNotification("Gagal mengimpor data.", "error");
+            }
+        });
+
+        // --- Dark Mode ---
+        function checkAppMode() {
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.body.classList.add('dark-mode');
+                document.getElementById('sun-icon').classList.add('hidden');
+                document.getElementById('moon-icon').classList.remove('hidden');
+            }
+        }
+
+        function toggleDarkMode() {
+            const isDarkMode = document.body.classList.toggle('dark-mode');
+            const sunIcon = document.getElementById('sun-icon');
+            const moonIcon = document.getElementById('moon-icon');
+            if (isDarkMode) {
+                sunIcon.classList.add('hidden');
+                moonIcon.classList.remove('hidden');
+            } else {
+                sunIcon.classList.remove('hidden');
+                moonIcon.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('darkModeToggle').addEventListener('click', toggleDarkMode);
+
+        // --- Setup Event Listeners ---
+        function setupListeners() {
+            document.getElementById('report-type-select').addEventListener('change', renderLaporan);
+        }
+        
+        function resetForm(jenis) {
+            if (jenis === "TBS") {
+              document.getElementById("tbs_nama").value = "";
+              document.getElementById("tbs_timbang1").value = "";
+              document.getElementById("tbs_timbang2").value = "";
+              document.getElementById("tbs_air").value = "";
+              document.getElementById("tbs_sampah").value = "";
+              document.getElementById("tbs_hasil").textContent = "";
+              document.getElementById("tbs_hasil").classList.add("hidden");
+              document.getElementById("tbs_btnSimpan").classList.add("hidden");
+            } else {
+              document.getElementById("br_timbang1").value = "";
+              document.getElementById("br_air").value = "";
+              document.getElementById("br_sampah").value = "";
+              document.getElementById("br_hasil").textContent = "";
+              document.getElementById("br_hasil").classList.add("hidden");
+              document.getElementById("br_btnSimpan").classList.add("hidden");
+            }
+          }
+          /* ===== STORAGE INIT: Capacitor SQLite + fallback localStorage ===== */
+/* Paste this after your global state declarations (laporanData, settings, dll) */
+
+const DB_NAME = "tbs_brondolan_db";
+const TABLE_LAPORAN = "laporan";
+const TABLE_GALERI = "galeri";
+const TABLE_SETTINGS = "settings";
+
+let sqliteInitialized = false;
+let sqlitePlugin = null;
+let filesystemPlugin = null;
+
+function isNativeCapacitor() {
+  try {
+    return !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() !== 'web');
+  } catch (e) { return false; }
+}
+
+async function initSQLiteIfAvailable() {
+  if (!isNativeCapacitor()) {
+    console.info('Tidak dalam native Capacitor — menggunakan fallback localStorage.');
+    return false;
+  }
+  try {
+    sqlitePlugin = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorSQLite) || window.CapacitorSQLite;
+    filesystemPlugin = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) || window.Filesystem;
+    if (!sqlitePlugin) throw new Error('Plugin CapacitorSQLite tidak ditemukan (pastikan npx cap sync dan build).');
+
+    // buka/buat DB & tabel (plugin API bervariasi; ini pendekatan umum)
+    await sqlitePlugin.open({ database: DB_NAME });
+    const stm = `
+      CREATE TABLE IF NOT EXISTS ${TABLE_LAPORAN} (
+        id INTEGER PRIMARY KEY NOT NULL,
+        tanggal TEXT,
+        jenis TEXT,
+        nama TEXT,
+        beratBersih REAL,
+        pembayaran REAL
+      );
+      CREATE TABLE IF NOT EXISTS ${TABLE_GALERI} (
+        id INTEGER PRIMARY KEY NOT NULL,
+        judul TEXT,
+        periode TEXT,
+        jenis TEXT,
+        data TEXT
+      );
+      CREATE TABLE IF NOT EXISTS ${TABLE_SETTINGS} (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT
+      );
+    `;
+    await sqlitePlugin.execute({ statements: stm });
+    sqliteInitialized = true;
+    console.info('SQLite inisialisasi: berhasil.');
+    return true;
+  } catch (err) {
+    console.warn('Gagal inisialisasi SQLite:', err);
+    sqliteInitialized = false;
+    return false;
+  }
+}
+
+/* Small helper for SQL escaping */
+function escapeSQL(s){ return (s+'').replace(/'/g, "''"); }
+/* ===== CRUD WRAPPERS (sqlite <-> localStorage fallback) ===== */
+
+async function loadSettingsFromStorage() {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      const res = await sqlitePlugin.query({ statement: `SELECT key, value FROM ${TABLE_SETTINGS};` });
+      const out = {};
+      if (res && res.values) res.values.forEach(r => { try { out[r.key] = JSON.parse(r.value); } catch(e){ out[r.key] = r.value; } });
+      return out;
+    } catch (e) { console.warn(e); return {}; }
+  } else {
+    try { return JSON.parse(localStorage.getItem('appSettings')||'{}'); } catch(e){ return {}; }
+  }
+}
+
+async function saveSettingsToStorage(obj) {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      for (const [k,v] of Object.entries(obj)) {
+        const val = JSON.stringify(v);
+        await sqlitePlugin.run({ statement: `INSERT OR REPLACE INTO ${TABLE_SETTINGS} (key, value) VALUES (?,?);`, values:[k,val] });
+      }
+      return true;
+    } catch(e){ console.warn(e); return false; }
+  } else {
+    localStorage.setItem('appSettings', JSON.stringify(obj));
+    return true;
+  }
+}
+
+async function loadReportsFromStorage() {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      const q = await sqlitePlugin.query({ statement: `SELECT id, tanggal, jenis, nama, beratBersih, pembayaran FROM ${TABLE_LAPORAN} ORDER BY id ASC;` });
+      return (q && q.values) ? q.values.map(r => ({
+        id: r.id, tanggal: r.tanggal, jenis: r.jenis, nama: r.nama,
+        beratBersih: parseFloat(r.beratBersih), pembayaran: parseFloat(r.pembayaran)
+      })) : [];
+    } catch(e){ console.warn(e); return []; }
+  } else {
+    try { return JSON.parse(localStorage.getItem('laporanData')||'[]'); } catch(e){ return []; }
+  }
+}
+
+async function saveReportToStorage(entry) {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      const stmt = `INSERT INTO ${TABLE_LAPORAN} (tanggal, jenis, nama, beratBersih, pembayaran) VALUES (?, ?, ?, ?, ?);`;
+      await sqlitePlugin.run({ statement: stmt, values:[entry.tanggal, entry.jenis, entry.nama||'', entry.beratBersih, entry.pembayaran] });
+      return true;
+    } catch(e){ console.warn(e); return false; }
+  } else {
+    const arr = await loadReportsFromStorage();
+    arr.push(entry);
+    localStorage.setItem('laporanData', JSON.stringify(arr));
+    return true;
+  }
+}
+
+async function clearReportsByType(type) {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      await sqlitePlugin.run({ statement: `DELETE FROM ${TABLE_LAPORAN} WHERE jenis = ?;`, values: [type] });
+      return true;
+    } catch(e) { console.warn(e); return false; }
+  } else {
+    let arr = await loadReportsFromStorage();
+    arr = arr.filter(x => x.jenis !== type);
+    localStorage.setItem('laporanData', JSON.stringify(arr));
+    return true;
+  }
+}
+
+/* Gallery helpers */
+async function loadGalleryFromStorage() {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      const q = await sqlitePlugin.query({ statement: `SELECT id, judul, periode, jenis, data FROM ${TABLE_GALERI} ORDER BY id ASC;` });
+      return (q && q.values) ? q.values.map(r => ({ id:r.id, judul:r.judul, periode:r.periode, jenis:r.jenis, data: JSON.parse(r.data) })) : [];
+    } catch(e){ console.warn(e); return []; }
+  } else {
+    try { return JSON.parse(localStorage.getItem('galeriLaporan')||'[]'); } catch(e){ return []; }
+  }
+}
+
+async function saveGalleryToStorage(entry) {
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try {
+      await sqlitePlugin.run({ statement: `INSERT INTO ${TABLE_GALERI} (judul, periode, jenis, data) VALUES (?, ?, ?, ?);`, values:[entry.judul, entry.periode, entry.jenis, JSON.stringify(entry.data)] });
+      return true;
+    } catch(e){ console.warn(e); return false; }
+  } else {
+    const arr = await loadGalleryFromStorage();
+    arr.push(entry);
+    localStorage.setItem('galeriLaporan', JSON.stringify(arr));
+    return true;
+  }
+}
+/* ===== Export / Import JSON ===== */
+
+async function writeJsonToFile(filename, jsonString) {
+  // if native and filesystem plugin available: write to Download/Documents
+  if (isNativeCapacitor() && filesystemPlugin) {
+    try {
+      // try writing to Download folder (Android) or Documents (iOS)
+      const dir = (window.Capacitor.getPlatform && window.Capacitor.getPlatform()==='android') ? filesystemPlugin.Directory.ExternalStorage : filesystemPlugin.Directory.Documents;
+      const path = (window.Capacitor.getPlatform && window.Capacitor.getPlatform()==='android') ? `Download/${filename}` : filename;
+      await filesystemPlugin.writeFile({ path, data: jsonString, directory: dir, recursive: true });
+      return { ok:true, path };
+    } catch(e){ console.warn('filesystem write failed', e); }
+  }
+  // fallback browser download
+  try {
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    return { ok:true, path:'browser-download' };
+  } catch(e){ return { ok:false, error:e }; }
+}
+
+async function exportDataToJson_viaFS() {
+  try {
+    const reports = await loadReportsFromStorage();
+    const gallery = await loadGalleryFromStorage();
+    const data = { exported_at: new Date().toISOString(), reports, gallery };
+    const filename = `backup_tbs_${new Date().toISOString().slice(0,10)}.json`;
+    const res = await writeJsonToFile(filename, JSON.stringify(data, null, 2));
+    if (res.ok) {
+      showNotification ? showNotification('Ekspor JSON berhasil','success') : alert('Ekspor JSON berhasil: '+res.path);
+    } else {
+      showNotification ? showNotification('Ekspor gagal','error') : alert('Ekspor gagal');
+    }
+  } catch(e) { console.error(e); alert('Ekspor gagal: '+e.message); }
+}
+
+async function importJSONFromString(jsonText) {
+  try {
+    const parsed = JSON.parse(jsonText);
+    const arr = parsed && parsed.reports ? parsed.reports : (Array.isArray(parsed) ? parsed : null);
+    if (!arr) throw new Error('Format JSON tidak valid (harapkan property "reports").');
+    for (const item of arr) {
+      // ensure fields exist
+      await saveReportToStorage(item);
+    }
+    showNotification ? showNotification('Import selesai','success') : alert('Import selesai: '+arr.length+' item');
+  } catch(e) {
+    console.error(e);
+    showNotification ? showNotification('Import gagal','error') : alert('Import gagal: '+e.message);
+  }
+}
+
+/* Helper for browser file import:
+   - place an <input type="file" id="importFile"> in your HTML (or create dynamically)
+   - on change -> call importFromFileInput(file)
+*/
+async function importFromFileInput(file) {
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = async (ev) => { await importJSONFromString(ev.target.result); resolve(true); };
+    reader.onerror = reject;
+    reader.readAsText(file);
+  });
+}
+/* ===== Integration / Mapping (gunakan di event handler lama) ===== */
+
+// Ganti pemanggilan lama:
+ // simpanLaporan('TBS')  -> simpanLaporan_viaSqlite('TBS')
+ // clearDailyReports()    -> clearDailyReports_viaSqlite()
+ // saveToGallery(type)    -> saveToGallery_viaSqlite(type)
+ // deleteFromGallery(id)  -> deleteFromGallery_viaSqlite(id)
+ // exportDataToJson()     -> exportDataToJson_viaFS()
+
+async function simpanLaporan_viaSqlite(jenis) {
+  if (!lastHasil) { showNotification ? showNotification('Tidak ada data','error') : alert('Tidak ada data'); return; }
+  const entry = {
+    tanggal: lastHasil.tanggal || new Date().toISOString().slice(0,10),
+    jenis: jenis || lastHasil.jenis,
+    nama: lastHasil.nama || '',
+    beratBersih: lastHasil.beratBersih,
+    pembayaran: lastHasil.pembayaran
+  };
+  const ok = await saveReportToStorage(entry);
+  if (ok) {
+    laporanData = await loadReportsFromStorage();
+    renderLaporan && renderLaporan();
+    resetForm && resetForm(jenis);
+    showNotification ? showNotification('Tersimpan','success') : alert('Tersimpan');
+  } else {
+    showNotification ? showNotification('Gagal menyimpan','error') : alert('Gagal menyimpan');
+  }
+}
+
+async function clearDailyReports_viaSqlite(type) {
+  const ok = await clearReportsByType(type);
+  if (ok) {
+    laporanData = await loadReportsFromStorage();
+    renderLaporan && renderLaporan();
+    showNotification ? showNotification('Laporan dihapus','success') : alert('Laporan dihapus');
+  } else {
+    showNotification ? showNotification('Gagal','error') : alert('Gagal menghapus');
+  }
+}
+
+async function saveToGallery_viaSqlite(type) {
+  const dataToSave = laporanData.filter(i => i.jenis === type);
+  if (dataToSave.length === 0) { showNotification ? showNotification('Kosong','error') : alert('Tidak ada data'); return; }
+  const entry = { judul: `Laporan ${type}`, periode: new Date().toLocaleDateString('id-ID'), jenis: type, data: dataToSave };
+  const ok = await saveGalleryToStorage(entry);
+  if (ok) { galeriLaporan = await loadGalleryFromStorage(); renderGaleriLaporan && renderGaleriLaporan(); showNotification ? showNotification('Disimpan di galeri','success') : alert('Disimpan di galeri'); }
+}
+
+async function deleteFromGallery_viaSqlite(id) {
+  // Implementasi sederhana (panggil saveGallery/delete helper)
+  if (isNativeCapacitor() && sqliteInitialized) {
+    try { await sqlitePlugin.run({ statement: `DELETE FROM ${TABLE_GALERI} WHERE id = ?;`, values: [id] }); }
+    catch(e){ console.warn(e); }
+  } else {
+    let arr = await loadGalleryFromStorage();
+    arr = arr.filter(x => x.id !== id);
+    localStorage.setItem('galeriLaporan', JSON.stringify(arr));
+  }
+  galeriLaporan = await loadGalleryFromStorage();
+  renderGaleriLaporan && renderGaleriLaporan();
+}
+document.getElementById('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (f) await importFromFileInput(f);
+});
+    </script>
+</body>
+</html>
